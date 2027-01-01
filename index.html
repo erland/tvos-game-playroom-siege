@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="theme-color" content="#1c1830" />
+  <title>Playroom Siege</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="touch" hidden>
+    <div id="stick-zone"><div id="stick" hidden><div id="knob"></div></div></div>
+    <button id="btn-build" class="round" type="button">Bygg</button>
+    <button id="btn-fire" class="round" type="button">Skjut</button>
+  </div>
+  <button id="btn-pause" type="button" aria-label="Paus" hidden>II</button>
+  <div id="overlay"></div>
+  <script type="module" src="/src/web/main.ts"></script>
+</body>
+</html>
