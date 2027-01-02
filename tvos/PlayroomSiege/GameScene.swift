@@ -23,6 +23,7 @@ final class GameScene: SKScene {
     private var menuWasPressed = false
     private var awaitMenuRelease = true
     private var samples: [Double] = []
+    private var samplesSince: TimeInterval?
 
     override init() {
         let textures = Textures()
@@ -84,7 +85,7 @@ final class GameScene: SKScene {
             accumulator -= Self.step
         }
         let state = core.snapshot()
-        record(Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000)
+        record(Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000, at: currentTime)
 
         for event in state.events {
             board.handle(event)
@@ -111,13 +112,17 @@ final class GameScene: SKScene {
     }
 
     /// Tid per bildruta för logik och överföring till Swift. Budgeten är 16,7 ms.
-    private func record(_ milliseconds: Double) {
+    private func record(_ milliseconds: Double, at now: TimeInterval) {
+        let since = samplesSince ?? now
+        if samples.isEmpty { samplesSince = now }
         samples.append(milliseconds)
         guard samples.count >= 300 else { return }
         let sorted = samples.sorted()
         let mean = samples.reduce(0, +) / Double(samples.count)
-        let text = String(format: "Logik per bildruta: medel %.2f ms, 99 %% %.2f ms, max %.2f ms",
-                          mean, sorted[sorted.count * 99 / 100], sorted[sorted.count - 1])
+        // 60 betyder att även ritningen hinner med.
+        let fps = Double(samples.count - 1) / max(0.001, now - since)
+        let text = String(format: "%.0f bilder/s. Logik per bildruta: medel %.2f ms, 99 %% %.2f ms, max %.2f ms",
+                          fps, mean, sorted[sorted.count * 99 / 100], sorted[sorted.count - 1])
         perf.text = text
         print("PERF \(text)")
         fflush(stdout)
