@@ -1,0 +1,31 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		5E1E6E000000000000000100 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		5E1E6E000000000000000101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Core.swift; sourceTree = "<group>"; };
+		5E1E6E000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameScene.swift; sourceTree = "<group>"; };
+		5E1E6E000000000000000103 = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = core.js; sourceTree = "<group>"; };
+		5E1E6E000000000000000200 = {isa = PBXBuildFile; fileRef = 5E1E6E000000000000000100; };
+		5E1E6E000000000000000201 = {isa = PBXBuildFile; fileRef = 5E1E6E000000000000000101; };
+		5E1E6E000000000000000202 = {isa = PBXBuildFile; fileRef = 5E1E6E000000000000000102; };
+		5E1E6E000000000000000203 = {isa = PBXBuildFile; fileRef = 5E1E6E000000000000000103; };
+		5E1E6E000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = PlayroomSiege.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E1E6E000000000000000003 = {isa = PBXGroup; children = (5E1E6E000000000000000004, 5E1E6E000000000000000005,); sourceTree = "<group>"; };
+		5E1E6E000000000000000004 = {isa = PBXGroup; children = (5E1E6E000000000000000100, 5E1E6E000000000000000101, 5E1E6E000000000000000102, 5E1E6E000000000000000103,); path = PlayroomSiege; sourceTree = "<group>"; };
+		5E1E6E000000000000000005 = {isa = PBXGroup; children = (5E1E6E000000000000000006,); name = Products; sourceTree = "<group>"; };
+		5E1E6E000000000000000007 = {isa = PBXSourcesBuildPhase; files = (5E1E6E000000000000000200, 5E1E6E000000000000000201, 5E1E6E000000000000000202,); };
+		5E1E6E000000000000000008 = {isa = PBXResourcesBuildPhase; files = (5E1E6E000000000000000203,); };
+		5E1E6E000000000000000002 = {isa = PBXNativeTarget; name = PlayroomSiege; productName = PlayroomSiege; productReference = 5E1E6E000000000000000006; productType = "com.apple.product-type.application"; buildPhases = (5E1E6E000000000000000007, 5E1E6E000000000000000008,); buildRules = (); dependencies = (); buildConfigurationList = 5E1E6E000000000000000020; };
+		5E1E6E000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = 5E1E6E000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = sv; knownRegions = (sv, Base,); mainGroup = 5E1E6E000000000000000003; productRefGroup = 5E1E6E000000000000000005; targets = (5E1E6E000000000000000002,); };
+		5E1E6E000000000000000011 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = appletvos; TVOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ONLY_ACTIVE_ARCH = YES; }; };
+		5E1E6E000000000000000012 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = appletvos; TVOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; };
+		5E1E6E000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (5E1E6E000000000000000011, 5E1E6E000000000000000012,); defaultConfigurationName = Release; };
+		5E1E6E000000000000000021 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.PlayroomSiege; INFOPLIST_FILE = Info.plist; TARGETED_DEVICE_FAMILY = 3; CODE_SIGN_STYLE = Automatic; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; }; };
+		5E1E6E000000000000000022 = {isa = XCBuildConfiguration; name = Release; buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = io.github.erland.PlayroomSiege; INFOPLIST_FILE = Info.plist; TARGETED_DEVICE_FAMILY = 3; CODE_SIGN_STYLE = Automatic; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; }; };
+		5E1E6E000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (5E1E6E000000000000000021, 5E1E6E000000000000000022,); defaultConfigurationName = Release; };
+	};
+	rootObject = 5E1E6E000000000000000001;
+}

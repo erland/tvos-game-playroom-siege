@@ -8,7 +8,8 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:tvos": "vite build -c vite.core.config.ts"
   },
   "devDependencies": {
     "typescript": "^7.1.2",
