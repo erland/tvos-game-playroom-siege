@@ -31,7 +31,7 @@ struct ContentView: View {
                 model.start(players: 2, difficulty: "normal")
             }
             .disabled(model.padCount < 2)
-            Toggle("Visa mätvärden", isOn: $model.showPerformance)
+            Button("Mätvärden: \(model.showPerformance ? "på" : "av")") { model.showPerformance.toggle() }
             Text("Samla klossar, bygg murar och stå vid motståndarens flagga i 5 sekunder.")
             Text("Handkontroll: styrspak, A skjut, B bygg, Meny pausar.\nSiri Remote: pekytan styr, klick skjuter, spela/pausa bygger.")
                 .font(.caption)
@@ -73,9 +73,10 @@ private struct Panel<Content: View>: View {
             content
         }
         .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
         .padding(48)
         .frame(width: 960)
         .background(Color(red: 0.18, green: 0.15, blue: 0.31).opacity(0.96), in: RoundedRectangle(cornerRadius: 40))
+        // Panelen är mörk: då får knapparna själva läsbar text, även när de är markerade.
+        .environment(\.colorScheme, .dark)
     }
 }
