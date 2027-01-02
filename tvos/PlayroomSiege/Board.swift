@@ -160,7 +160,8 @@ final class Board {
                 let y = (Double(s.row) + 0.5) * t
                 let grow = building[key].map { 0.4 + 0.6 * Self.pop($0) } ?? 1
                 pool.sprite(textures["wall_\(fort.owner)_\(s.hp)"], x + sin(time * 60) * (shaking[key] ?? 0) * 5, y,
-                            z: 100 + y, scale: 0.5 * grow)
+                            // Vänster först, så att skuggan hamnar under grannen till höger.
+                            z: 100 + y + x / 10_000, scale: 0.5 * grow)
             }
             pool.sprite(textures["flag_\(fort.owner)_\(wave)"], fort.flag.x, fort.flag.y, z: 100 + fort.flag.y)
         }

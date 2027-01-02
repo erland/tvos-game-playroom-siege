@@ -220,7 +220,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (const v of state.vehicles) headlight(v);
 
     // Det som står upp ritas bakifrån och fram, så att närmare saker täcker.
-    const standing: { y: number; draw: () => void }[] = [];
+    const standing: { y: number; x?: number; draw: () => void }[] = [];
     for (const o of state.obstacles) {
       const x = (o.col + o.w / 2) * T;
       const y = (o.row + o.h / 2) * T;
@@ -245,6 +245,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const built = building.get(key);
         standing.push({
           y: at.y,
+          x: at.x,
           draw: () => sprite(`wall_${f.owner}_${s.hp}`, at.x + Math.sin(time * 60) * shake * 5, at.y,
             built === undefined ? 1 : 0.4 + 0.6 * pop(built)),
         });
@@ -270,7 +271,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         },
       });
     }
-    standing.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
+    // Vid samma höjd ritas vänster först: skuggorna faller åt höger och ska hamna
+    // under grannen, inte ovanpå.
+    standing.sort((a, b) => a.y - b.y || (a.x ?? 0) - (b.x ?? 0)).forEach((item) => item.draw());
 
     for (const s of state.shots) {
       const angle = Math.atan2(s.vy, s.vx);
