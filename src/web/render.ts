@@ -1,19 +1,36 @@
 import { CFG, HEIGHT, WIDTH } from '../core/config';
 import { alive, baseCenter, buildTarget, score } from '../core/game';
 import { tileCenter } from '../core/map';
-import { COLORS, renderSprite, SPRITES } from './art';
-import type { Base, GameEvent, GameState, Vehicle } from '../core/types';
+import type { GameEvent, GameState, Vehicle } from '../core/types';
+import { image } from './assets';
 
+const COLORS = ['#ff6a52', '#4da3ff'];
+const CONFETTI = ['#ffd166', '#06d6a0', '#ef476f', '#4cc9f0', '#ffffff'];
 const T = CFG.tile;
+const CART_FRAME = 112;
+const DIRECTIONS = 32;
 
 interface Particle {
-  x: number; y: number; vx: number; vy: number;
-  life: number; color: string; size: number; spin: number; shape: 'rect' | 'feather';
+  x: number; y: number; vx: number; vy: number; life: number; age: number;
+  kind: 'chip' | 'confetti' | 'feather' | 'dust' | 'flash' | 'wave';
+  color: string; size: number; spin: number;
 }
+
+interface Motion { x: number; y: number; travelled: number; recoil: number; hurt: number; dust: number }
+
+const motion = (): Motion => ({ x: 0, y: 0, travelled: 0, recoil: 0, hurt: 0, dust: 0 });
+
+/** Överskjutande studs för saker som poppar upp. */
+const pop = (t: number) => (t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2);
 
 export function createRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
   let particles: Particle[] = [];
+  let carts = [motion(), motion()];
+  /** Murar som just träffats eller byggts, per ruta. */
+  const shaking = new Map<string, number>();
+  const building = new Map<string, number>();
+  let quake = 0;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -29,38 +46,60 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   addEventListener('resize', resize);
   resize();
 
-  const burst = (x: number, y: number, n: number, colors: string[], shape: Particle['shape'] = 'rect') => {
-    for (let i = 0; i < n; i++) {
+  function burst(kind: Particle['kind'], x: number, y: number, count: number, colors: string[]) {
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const speed = 60 + Math.random() * 240;
+      const speed = 60 + Math.random() * (kind === 'confetti' ? 340 : 230);
       particles.push({
-        x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 80,
-        life: 0.6 + Math.random() * 0.6, color: colors[i % colors.length],
-        size: 6 + Math.random() * 8, spin: Math.random() * 10, shape,
+        kind, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed * 0.7 - 130,
+        life: 0.6 + Math.random() * 0.7, age: 0, color: colors[i % colors.length],
+        size: 7 + Math.random() * 8, spin: (Math.random() - 0.5) * 16,
       });
     }
-  };
+  }
+  const puff = (kind: 'flash' | 'wave' | 'dust', x: number, y: number, size: number, life: number, color = '#fff') =>
+    particles.push({ kind, x, y, vx: 0, vy: 0, life, age: 0, size, spin: 0, color });
 
-  const effects = (events: GameEvent[]) => {
-    const confetti = ['#ffd166', '#06d6a0', '#ef476f', '#4cc9f0'];
+  const tileKey = (x: number, y: number) => `${Math.floor(x / T)},${Math.floor(y / T)}`;
+
+  function effects(events: GameEvent[]) {
     for (const e of events) {
-      if (e.type === 'wallBreak') burst(e.x, e.y, 16, ['#f4a259', '#ffd166', '#e85d4a', '#06a77d']);
-      else if (e.type === 'wallHit') burst(e.x, e.y, 4, ['#f4a259', '#ffd166']);
-      else if (e.type === 'hit') burst(e.x, e.y, 6, confetti);
-      else if (e.type === 'broken') {
-        burst(e.x, e.y, 30, confetti);
-        burst(e.x, e.y, 10, ['#fff', '#eee3ff'], 'feather');
-      } else if (e.type === 'capture' || e.type === 'end') burst(e.x, e.y, 60, confetti);
-      else if (e.type === 'build') burst(e.x, e.y, 8, [COLORS[e.player], '#fff']);
+      const chips = (n: number, player: number) => burst('chip', e.x, e.y, n, [`chip_${player}`]);
+      if (e.type === 'shot') {
+        carts[e.player].recoil = 1;
+        puff('flash', e.x, e.y - 16, 70, 0.14);
+      } else if (e.type === 'wallHit' || e.type === 'wallBreak') {
+        shaking.set(tileKey(e.x, e.y), 1);
+        // Bitarna har murens färg, alltså motsatt skyttens.
+        chips(e.type === 'wallBreak' ? 14 : 3, 1 - e.player);
+        puff('dust', e.x, e.y, 46, 0.5);
+        if (e.type === 'wallBreak') quake = Math.max(quake, 0.7);
+      } else if (e.type === 'hit') {
+        const near = carts.reduce((a, b) => (Math.hypot(a.x - e.x, a.y - e.y) < Math.hypot(b.x - e.x, b.y - e.y) ? a : b));
+        near.hurt = 1;
+        burst('confetti', e.x, e.y, 10, CONFETTI);
+        puff('flash', e.x, e.y, 90, 0.18);
+      } else if (e.type === 'broken') {
+        burst('confetti', e.x, e.y, 34, CONFETTI);
+        burst('chip', e.x, e.y, 8, [`chip_${e.player}`]);
+        burst('feather', e.x, e.y, 12, ['#ffffff', '#eee3ff']);
+        puff('flash', e.x, e.y, 180, 0.3);
+        quake = 1;
+      } else if (e.type === 'build') {
+        building.set(tileKey(e.x, e.y), 0);
+        puff('wave', e.x, e.y, 60, 0.35, COLORS[e.player]);
+      } else if (e.type === 'respawn') {
+        puff('wave', e.x, e.y, 80, 0.5, COLORS[e.player]);
+      } else if (e.type === 'bounce') {
+        puff('dust', e.x, e.y, 24, 0.3);
+      } else if (e.type === 'capture' || e.type === 'end') {
+        burst('confetti', e.x, e.y, 80, CONFETTI);
+        puff('wave', e.x, e.y, 220, 0.8, COLORS[e.player] ?? '#fff');
+        quake = Math.max(quake, 0.5);
+      }
     }
-  };
+  }
 
-  const round = (x: number, y: number, w: number, h: number, r: number, fill: string) => {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
   const circle = (x: number, y: number, r: number, fill: string) => {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -72,95 +111,295 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part);
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
+    ctx.lineCap = 'round';
     ctx.stroke();
   };
-  const images = new Map(Object.entries(SPRITES).map(([name, s]) => [name, renderSprite(s, 2)]));
-  const sprite = (name: string, x: number, y: number) => {
-    const { w, h } = SPRITES[name];
-    ctx.drawImage(images.get(name)!, x - w / 2, y - h / 2, w, h);
+  const box = (x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
   };
+  /** Ritar en bild med mitten i (x, y). Bilderna är sparade i dubbel upplösning. */
+  function sprite(name: string, x: number, y: number, size = 1, angle = 0) {
+    const img = image(name);
+    if (!img) return;
+    const w = (img.naturalWidth / 2) * size;
+    const h = (img.naturalHeight / 2) * size;
+    if (!angle) return ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  /** Ljus som läggs till det som redan ritats. */
+  function light(name: string, x: number, y: number, w: number, h: number, alpha = 1) {
+    const img = image(name);
+    if (!img) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+    ctx.restore();
+  }
 
-  function base(b: Base) {
-    const { x, y } = baseCenter(b);
-    ctx.setLineDash([14, 12]);
-    ring(x, y, CFG.baseCaptureRadius, 1, b.owner === null ? 'rgba(255,255,255,.3)' : COLORS[b.owner], 4);
-    ctx.setLineDash([]);
-    sprite(`base_${b.kind}`, x, y);
-    const half = T - 4;
-    if (b.owner !== null) {
+  function headlight(v: Vehicle) {
+    const img = image('beam');
+    if (!img || !alive(v)) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = v.battery > 0 ? 0.55 : 0.15;
+    ctx.translate(v.x, v.y);
+    ctx.rotate(v.angle);
+    ctx.drawImage(img, 20, -75, 200, 150);
+    ctx.restore();
+  }
+
+  function cart(v: Vehicle, time: number) {
+    if (!alive(v)) return;
+    const m = carts[v.id];
+    const sheet = image(`carts_${v.id}`);
+    const turn = Math.PI * 2;
+    const direction = ((Math.round((v.angle / turn) * DIRECTIONS) % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
+    const index = (Math.floor(m.travelled / 7) % 4) * DIRECTIONS + direction;
+    const back = m.recoil * 7;
+    const x = v.x - Math.cos(v.angle) * back + Math.sin(time * 70) * m.hurt * 4;
+    const y = v.y - Math.sin(v.angle) * back - (v.moving ? Math.abs(Math.sin(m.travelled / 9)) * 2.5 : 0);
+    ctx.save();
+    if (v.invulnerable > 0) ctx.globalAlpha = 0.55 + 0.4 * Math.sin(time * 18);
+    const size = CART_FRAME * 2;
+    if (sheet) {
+      ctx.drawImage(sheet, (index % 16) * size, Math.floor(index / 16) * size, size, size,
+        x - CART_FRAME / 2, y - CART_FRAME / 2, CART_FRAME, CART_FRAME);
+    }
+    ctx.restore();
+  }
+
+  /** Last, liv och batteri ovanpå allt annat så att det alltid går att läsa. */
+  function badges(v: Vehicle) {
+    if (!alive(v)) return;
+    for (let i = 0; i < v.blocks; i++) {
+      sprite(`block_${i % 4}`, v.x - (v.blocks - 1) * 5 + i * 10, v.y - 44, 0.42);
+    }
+    for (let i = 0; i < CFG.hitsToBreak; i++) {
+      circle(v.x - 12 + i * 12, v.y + 38, 4.5, i < CFG.hitsToBreak - v.hits ? '#fff' : 'rgba(0,0,0,.4)');
+    }
+    if (v.battery < 35) {
+      box(v.x - 22, v.y + 47, 44, 7, 3, 'rgba(0,0,0,.55)');
+      box(v.x - 22, v.y + 47, 44 * (v.battery / CFG.batteryMax), 7, 3, v.battery < 15 ? '#ef476f' : '#ffd166');
+    }
+  }
+
+  function captureRing(x: number, y: number, r: number, part: number, player: number, time: number) {
+    ring(x, y, r, 1, 'rgba(0,0,0,.35)', 14);
+    ring(x, y, r, part, COLORS[player], 10 + Math.sin(time * 14) * 2);
+  }
+
+  function world(state: GameState, humans: number[], time: number) {
+    const bg = image('background');
+    if (bg) ctx.drawImage(bg, 0, 0, WIDTH, HEIGHT);
+
+    // Det som ligger platt på golvet.
+    for (const b of state.bases) {
+      const { x, y } = baseCenter(b);
+      ctx.setLineDash([14, 16]);
+      ctx.lineDashOffset = -time * 14;
+      ring(x, y, CFG.baseCaptureRadius, 1, b.owner === null ? 'rgba(255,255,255,.28)' : COLORS[b.owner], 4);
+      ctx.setLineDash([]);
+    }
+    for (const f of state.forts) {
+      light('glow_warm', f.flag.x, f.flag.y, 150, 150, 0.3);
+      ring(f.flag.x, f.flag.y, CFG.flagCaptureRadius, 1, `${COLORS[f.owner]}66`, 5);
+      for (const s of f.slots) {
+        if (s.hp > 0) continue;
+        const at = tileCenter(s.col, s.row);
+        sprite(`slot_${f.owner}`, at.x, at.y);
+      }
+    }
+    for (const v of state.vehicles) headlight(v);
+
+    // Det som står upp ritas bakifrån och fram, så att närmare saker täcker.
+    const standing: { y: number; draw: () => void }[] = [];
+    for (const o of state.obstacles) {
+      const x = (o.col + o.w / 2) * T;
+      const y = (o.row + o.h / 2) * T;
+      standing.push({ y: o.row * T + 1, draw: () => sprite(o.kind, x, y) });
+    }
+    for (const b of state.bases) {
+      const { x, y } = baseCenter(b);
+      standing.push({
+        y: y - T / 2,
+        draw: () => {
+          sprite(`base_${b.kind}`, x, y);
+          if (b.owner !== null) sprite(`flag_${b.owner}_${Math.floor(time * 8) % 6}`, x + 30, y - 30, 0.7);
+        },
+      });
+    }
+    for (const f of state.forts) {
+      for (const s of f.slots) {
+        if (s.hp === 0) continue;
+        const at = tileCenter(s.col, s.row);
+        const key = `${s.col},${s.row}`;
+        const shake = shaking.get(key) ?? 0;
+        const built = building.get(key);
+        standing.push({
+          y: at.y,
+          draw: () => sprite(`wall_${f.owner}_${s.hp}`, at.x + Math.sin(time * 60) * shake * 5, at.y,
+            built === undefined ? 1 : 0.4 + 0.6 * pop(built)),
+        });
+      }
+      standing.push({
+        y: f.flag.y,
+        draw: () => sprite(`flag_${f.owner}_${Math.floor(time * 8) % 6}`, f.flag.x, f.flag.y),
+      });
+    }
+    for (const v of state.vehicles) standing.push({ y: v.y, draw: () => cart(v, time) });
+    for (const p of state.pickups) {
+      standing.push({
+        y: p.y,
+        draw: () => {
+          if (p.kind === 'block') {
+            sprite(`block_${(Math.floor(p.x / T) + Math.floor(p.y / T)) % 4}`, p.x, p.y);
+            const twinkle = Math.sin(time * 3 + p.x) - 0.9;
+            if (twinkle > 0) light('glow_warm', p.x - 6, p.y - 10, 30, 30, twinkle * 9);
+          } else {
+            light('glow_green', p.x, p.y, 80, 80, 0.35 + 0.2 * Math.sin(time * 4));
+            sprite('battery', p.x, p.y - 3 + Math.sin(time * 4) * 3);
+          }
+        },
+      });
+    }
+    standing.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
+
+    for (const s of state.shots) {
+      const angle = Math.atan2(s.vy, s.vx);
+      for (let i = 4; i > 0; i--) {
+        circle(s.x - Math.cos(angle) * i * 12, s.y - 16 - Math.sin(angle) * i * 12, 8 - i * 1.4, `rgba(255,238,200,${0.5 - i * 0.1})`);
+      }
+      light('glow_warm', s.x, s.y - 16, 54, 54, 0.6);
+      sprite(`cork_${s.owner}`, s.x, s.y, 1.25, angle);
+    }
+
+    // Visa var byggknappen skulle sätta en mur.
+    for (const id of humans) {
+      const v = state.vehicles[id];
+      if (!alive(v) || v.blocks < CFG.wallCost) continue;
+      const slot = buildTarget(state, v);
+      if (!slot) continue;
+      const at = tileCenter(slot.col, slot.row);
+      const grow = Math.sin(time * 7) * 3;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(at.x - T / 2 + 3 - grow, at.y - T / 2 + 3 - grow, T - 6 + grow * 2, T - 6 + grow * 2, 14);
+      ctx.stroke();
+    }
+
+    for (const b of state.bases) {
+      const { x, y } = baseCenter(b);
+      if (b.captureBy !== null) captureRing(x, y, 78, b.capture, b.captureBy, time);
+    }
+    for (const f of state.forts) {
+      if (f.captureBy !== null) captureRing(f.flag.x, f.flag.y, CFG.flagCaptureRadius, f.capture, f.captureBy, time);
+    }
+    for (const v of state.vehicles) badges(v);
+  }
+
+  function animate(state: GameState, dt: number) {
+    for (const v of state.vehicles) {
+      const m = carts[v.id];
+      const moved = Math.hypot(v.x - m.x, v.y - m.y);
+      // Stora hopp är återuppbyggnad hemma, inte körning.
+      if (moved < 40) m.travelled += moved;
+      m.x = v.x;
+      m.y = v.y;
+      m.recoil = Math.max(0, m.recoil - dt * 7);
+      m.hurt = v.hits > 0 && alive(v) ? Math.max(0, m.hurt - dt * 3) : 0;
+      m.dust -= dt;
+      if (alive(v) && v.moving && moved > 0.5 && m.dust <= 0) {
+        m.dust = 0.07;
+        puff('dust', v.x - Math.cos(v.angle) * 30, v.y - Math.sin(v.angle) * 30 + 6, 20, 0.45);
+      }
+    }
+    for (const [key, t] of shaking) {
+      if (t - dt * 4 <= 0) shaking.delete(key); else shaking.set(key, t - dt * 4);
+    }
+    for (const [key, t] of building) {
+      if (t + dt * 3.5 >= 1) building.delete(key); else building.set(key, t + dt * 3.5);
+    }
+    quake = Math.max(0, quake - dt * 3);
+  }
+
+  function drawParticles(dt: number) {
+    for (const p of particles) {
+      p.age += dt;
+      const left = Math.max(0, 1 - p.age / p.life);
+      const falls = p.kind === 'chip' || p.kind === 'confetti' || p.kind === 'feather';
+      if (falls) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += (p.kind === 'feather' ? 90 : 520) * dt;
+        p.vx *= 1 - dt * (p.kind === 'feather' ? 2.5 : 1);
+      }
       ctx.save();
-      ctx.translate(x, y - half + 8);
-      ctx.scale(0.6, 0.6);
-      sprite(`flag_${b.owner}`, 0, 0);
+      ctx.globalAlpha = Math.min(1, left * 2.5);
+      if (p.kind === 'dust') {
+        ctx.globalAlpha = left * 0.35;
+        circle(p.x, p.y - p.age * 14, p.size * (0.3 + p.age / p.life * 0.5), '#f3e2c8');
+      } else if (p.kind === 'flash') {
+        light('glow_warm', p.x, p.y, p.size * (1 + p.age), p.size * (1 + p.age), left);
+      } else if (p.kind === 'wave') {
+        ring(p.x, p.y, p.size * (0.25 + (p.age / p.life)), 1, p.color, 10 * left);
+      } else if (p.kind === 'chip') {
+        sprite(p.color, p.x, p.y, 0.5 + p.size / 16, p.spin * p.age);
+      } else {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.spin * p.age * (p.kind === 'feather' ? 0.25 : 1));
+        const flat = p.kind === 'confetti' ? Math.abs(Math.cos(p.age * 12 + p.spin)) : 0.35;
+        box(-p.size / 2, (-p.size * flat) / 2, p.kind === 'feather' ? p.size * 2.2 : p.size, p.size * flat, p.size * flat / 2, p.color);
+      }
       ctx.restore();
     }
-    if (b.captureBy !== null) ring(x, y, half + 14, b.capture, COLORS[b.captureBy], 10);
+    particles = particles.filter((p) => p.age < p.life);
   }
 
-  function forts(state: GameState) {
-    for (const f of state.forts) {
-      circle(f.flag.x, f.flag.y, CFG.flagCaptureRadius, `${COLORS[f.owner]}44`);
-      for (const s of f.slots) {
-        const at = tileCenter(s.col, s.row);
-        sprite(s.hp === 0 ? `slot_${f.owner}` : `wall_${f.owner}_${s.hp}`, at.x, at.y);
-      }
-      sprite(`flag_${f.owner}`, f.flag.x, f.flag.y);
-      if (f.captureBy !== null) ring(f.flag.x, f.flag.y, CFG.flagCaptureRadius, f.capture, COLORS[f.captureBy], 12);
-    }
-  }
-
-  function pickups(state: GameState, time: number) {
-    for (const p of state.pickups) {
-      if (p.kind === 'block') sprite(`block_${Math.abs(Math.round(p.x + p.y)) % 4}`, p.x, p.y);
-      else sprite('battery', p.x, p.y + Math.sin(time * 4) * 3);
-    }
-  }
-
-  function vehicle(v: Vehicle, time: number) {
-    if (!alive(v)) return;
-    ctx.save();
-    ctx.translate(v.x, v.y);
-    circle(3, 6, CFG.vehicleRadius + 2, 'rgba(0,0,0,.22)');
-    if (v.invulnerable > 0) ctx.globalAlpha = 0.5 + 0.4 * Math.sin(time * 20);
-    ctx.save();
-    ctx.rotate(v.angle);
-    sprite(`cart_${v.id}`, 0, 0);
-    // Uppdragningsnyckeln snurrar när vagnen rullar.
-    ctx.translate(-31, 0);
-    if (v.moving) ctx.scale(1, Math.abs(Math.cos(time * 12)));
-    sprite('key', 0, 0);
-    ctx.restore();
-
-    for (let i = 0; i < v.blocks; i++) {
-      round(-31 + i * 8, -40, 7, 7, 2, '#ffd166');
-    }
-    for (let i = 0; i < CFG.hitsToBreak - v.hits; i++) circle(-12 + i * 12, 34, 4, '#fff');
-    if (v.battery < 35) {
-      round(-22, 42, 44, 7, 3, 'rgba(0,0,0,.5)');
-      round(-22, 42, 44 * (v.battery / CFG.batteryMax), 7, 3, v.battery < 15 ? '#ef476f' : '#ffd166');
-    }
-    ctx.restore();
+  function panel(x: number, y: number, w: number, h: number) {
+    const fill = ctx.createLinearGradient(0, y, 0, y + h);
+    fill.addColorStop(0, 'rgba(62,50,120,.92)');
+    fill.addColorStop(1, 'rgba(30,23,66,.92)');
+    box(x, y, w, h, 22, fill);
+    ctx.strokeStyle = 'rgba(255,255,255,.22)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
   }
 
   function hud(state: GameState, labels: string[]) {
     const t = Math.ceil(state.timeLeft);
-    round(WIDTH / 2 - 80, 8, 160, 54, 16, 'rgba(0,0,0,.5)');
+    panel(WIDTH / 2 - 86, 10, 172, 60);
     ctx.fillStyle = t <= 30 ? '#ffd166' : '#fff';
-    ctx.font = '900 38px system-ui';
-    ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, WIDTH / 2, 37);
+    ctx.font = '900 40px ui-rounded, system-ui';
+    ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, WIDTH / 2, 42);
 
     state.vehicles.forEach((v, i) => {
       const x = i === 0 ? 16 : WIDTH - 416;
-      round(x, 8, 400, 100, 18, 'rgba(0,0,0,.5)');
+      panel(x, 10, 400, 106);
       ctx.textAlign = 'left';
       ctx.fillStyle = COLORS[i];
-      ctx.font = '900 30px system-ui';
-      ctx.fillText(`${labels[i]}  ${score(state, i)} p`, x + 20, 36);
-      ctx.fillStyle = '#fff';
-      ctx.font = '700 24px system-ui';
-      ctx.fillText(`Klossar ${v.blocks}/${CFG.maxBlocks}`, x + 20, 80);
-      round(x + 220, 68, 160, 22, 8, 'rgba(255,255,255,.2)');
-      round(x + 220, 68, 160 * (v.battery / CFG.batteryMax), 22, 8, v.battery < 20 ? '#ef476f' : '#3bb273');
+      ctx.font = '900 32px ui-rounded, system-ui';
+      ctx.fillText(labels[i], x + 22, 42);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText(`★ ${score(state, i)}`, x + 378, 42);
+      for (let b = 0; b < CFG.maxBlocks; b++) {
+        ctx.globalAlpha = b < v.blocks ? 1 : 0.18;
+        sprite(`block_${b % 4}`, x + 32 + b * 24, 86, 0.8);
+      }
+      ctx.globalAlpha = 1;
+      box(x + 238, 74, 140, 22, 11, 'rgba(0,0,0,.45)');
+      if (v.battery > 0) {
+        box(x + 238, 74, Math.max(22, 140 * (v.battery / CFG.batteryMax)), 22, 11, v.battery < 20 ? '#ef476f' : '#43d488');
+      }
       ctx.textAlign = 'center';
     });
   }
@@ -177,45 +416,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    sprite('background', WIDTH / 2, HEIGHT / 2);
-    state.bases.forEach(base);
-    forts(state);
-
-    // Visa var byggknappen skulle sätta en mur.
-    for (const id of humans) {
-      const v = state.vehicles[id];
-      if (!alive(v) || v.blocks < CFG.wallCost) continue;
-      const slot = buildTarget(state, v);
-      if (!slot) continue;
-      const at = tileCenter(slot.col, slot.row);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 5;
-      ctx.strokeRect(at.x - T / 2 + 3, at.y - T / 2 + 3, T - 6, T - 6);
-    }
-
-    pickups(state, time);
-    for (const v of state.vehicles) vehicle(v, time);
-    for (const s of state.shots) sprite(`shot_${s.owner}`, s.x, s.y);
-
-    for (const p of particles) {
-      p.life -= dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += (p.shape === 'feather' ? 60 : 420) * dt;
-      p.vx *= 1 - dt;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.spin * p.life);
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
-      const h = p.shape === 'feather' ? p.size / 3 : p.size;
-      round(-p.size / 2, -h / 2, p.shape === 'feather' ? p.size * 2 : p.size, h, h / 3, p.color);
-      ctx.restore();
-    }
-    particles = particles.filter((p) => p.life > 0);
-
+    animate(state, dt);
+    ctx.save();
+    ctx.translate(Math.sin(time * 53) * quake * 7, Math.cos(time * 61) * quake * 7);
+    world(state, humans, time);
+    drawParticles(dt);
+    ctx.restore();
     hud(state, labels);
     ctx.restore();
   }
 
-  return { draw, effects, resize, clear: () => { particles = []; } };
+  function clear() {
+    particles = [];
+    carts = [motion(), motion()];
+    shaking.clear();
+    building.clear();
+    quake = 0;
+  }
+
+  return { draw, effects, resize, clear };
 }

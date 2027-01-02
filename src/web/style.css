@@ -38,17 +38,23 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 }
 .panel {
   width: min(560px, 100%); max-height: 100%; overflow: auto; text-align: center;
-  background: #2d2750; border-radius: 24px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  background: linear-gradient(#433878, #251f49); border: 3px solid rgba(255,255,255,.2);
+  border-radius: 28px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
 }
-.panel h1 { font-size: 44px; color: #ffd166; letter-spacing: 1px; }
+.panel h1 {
+  font-size: 48px; font-weight: 900; color: #ffd166; letter-spacing: 1px;
+  text-shadow: 0 3px 0 #c8553d, 0 8px 18px rgba(0,0,0,.4);
+}
 .panel h2 { font-size: 32px; color: #ffd166; }
 .panel p { margin: 10px 0; line-height: 1.4; opacity: .9; }
 .panel .small { font-size: 14px; opacity: .7; }
 .panel button {
   display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 14px;
-  background: #4a4180; font-size: 20px; font-weight: 800; border: 3px solid transparent;
+  background: linear-gradient(#6a5bb4, #4a3f8a); box-shadow: 0 5px 0 #2a2355;
+  font-size: 20px; font-weight: 800; border: 3px solid transparent;
 }
-.panel button:focus { outline: none; border-color: #ffd166; background: #5c52a0; }
+.panel button:focus { outline: none; border-color: #ffd166; }
+.panel button:active { transform: translateY(3px); box-shadow: 0 2px 0 #2a2355; }
 .panel button:disabled { opacity: .4; cursor: default; }
 
 @media (orientation: portrait) and (pointer: coarse) {

@@ -38,6 +38,12 @@ skjuta sig ut.
 
 Alla spelvärden finns i `src/core/config.ts`.
 
+## Grafik
+
+Webbens bilder är 3D-modeller i `scripts/art3d/scene.js`, renderade till
+`assets/art3d/` med `npm run build:art3d`. tvOS använder tills vidare den
+enklare grafiken i `src/web/art.ts` (`npm run build:art`).
+
 ## Upplägg
 
 - `src/core/` – spelregler och datormotståndare, utan webbläsarberoenden
