@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var model: GameModel
     @Environment(\.scenePhase) private var phase
+    @Namespace private var menuFocus
 
     var body: some View {
         ZStack {
@@ -24,6 +25,7 @@ struct ContentView: View {
     private var menu: some View {
         Panel(title: "Playroom Siege") {
             Button("1 spelare mot datorn: Lätt") { model.start(players: 1, difficulty: "easy") }
+                .prefersDefaultFocus(in: menuFocus)
             Button("1 spelare mot datorn: Vanlig") { model.start(players: 1, difficulty: "normal") }
             Button(model.padCount >= 2 ? "2 spelare" : "2 spelare kräver två handkontroller") {
                 model.start(players: 2, difficulty: "normal")
@@ -34,6 +36,7 @@ struct ContentView: View {
             Text("Handkontroll: styrspak, A skjut, B bygg, Meny pausar.\nSiri Remote: pekytan styr, klick skjuter, spela/pausa bygger.")
                 .font(.caption)
         }
+        .focusScope(menuFocus)
     }
 
     private var paused: some View {

@@ -43,6 +43,7 @@ final class GameScene: SKScene {
     private var accumulator = 0.0
     private var time = 0.0
     private var menuWasPressed = false
+    private var awaitMenuRelease = true
     private var samples: [Double] = []
 
     override init() {
@@ -89,7 +90,7 @@ final class GameScene: SKScene {
     func resume() {
         accumulator = 0
         // Knappen som stängde menyn ska inte direkt pausa igen.
-        menuWasPressed = true
+        awaitMenuRelease = true
     }
 
     override func update(_ currentTime: TimeInterval) {
@@ -102,8 +103,9 @@ final class GameScene: SKScene {
 
         // Pausa när menyknappen släpps, så att trycket inte går vidare till menyn.
         let pressed = Pads.menuPressed()
+        if !pressed { awaitMenuRelease = false }
         let released = menuWasPressed && !pressed
-        menuWasPressed = pressed
+        menuWasPressed = pressed && !awaitMenuRelease
 
         let playing = model?.screen == .playing
         let began = DispatchTime.now().uptimeNanoseconds
