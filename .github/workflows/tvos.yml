@@ -40,9 +40,9 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/Debug-appletvsimulator/PlayroomSiege.app
-          xcrun simctl launch --console-pty "$device" io.github.erland.PlayroomSiege > run.log 2>&1 &
+          xcrun simctl launch --console-pty "$device" info.isaksson.erland.PlayroomSiege > run.log 2>&1 &
           sleep 60
-          xcrun simctl terminate "$device" io.github.erland.PlayroomSiege || true
+          xcrun simctl terminate "$device" info.isaksson.erland.PlayroomSiege || true
           cat run.log
           grep PERF run.log | tail -3 | sed 's/^/::notice::/'
           grep -q PERF run.log || { echo "::error::Appen rapporterade ingen mätning"; exit 1; }
