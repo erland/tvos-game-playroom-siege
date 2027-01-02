@@ -56,11 +56,16 @@ export function wallAt(state: GameState, col: number, row: number): { fort: Fort
   return null;
 }
 
-/** Egna murar släpper igenom den egna vagnen och dess skott. */
-export function isSolidFor(state: GameState, col: number, row: number, player: number): boolean {
-  if (isFurniture(state, col, row)) return true;
-  const wall = wallAt(state, col, row);
-  return wall !== null && wall.fort.owner !== player;
+/** Murar stoppar alla, även ägaren. Den som byggt in sig får skjuta sig ut. */
+export function isSolid(state: GameState, col: number, row: number): boolean {
+  return isFurniture(state, col, row) || wallAt(state, col, row) !== null;
+}
+
+export function overlapsTile(v: Vec, col: number, row: number): boolean {
+  const t = CFG.tile;
+  const nx = Math.min((col + 1) * t, Math.max(col * t, v.x));
+  const ny = Math.min((row + 1) * t, Math.max(row * t, v.y));
+  return Math.hypot(v.x - nx, v.y - ny) < CFG.vehicleRadius;
 }
 
 export function score(state: GameState, player: number): number {
@@ -134,7 +139,7 @@ function pushOut(state: GameState, v: Vehicle) {
   v.y = Math.min(HEIGHT - r, Math.max(r, v.y));
   for (let row = Math.floor((v.y - r) / t); row <= Math.floor((v.y + r) / t); row++) {
     for (let col = Math.floor((v.x - r) / t); col <= Math.floor((v.x + r) / t); col++) {
-      if (!isSolidFor(state, col, row, v.id)) continue;
+      if (!isSolid(state, col, row)) continue;
       const nx = Math.min((col + 1) * t, Math.max(col * t, v.x));
       const ny = Math.min((row + 1) * t, Math.max(row * t, v.y));
       const d = Math.hypot(v.x - nx, v.y - ny);
@@ -232,7 +237,7 @@ function stepShot(state: GameState, shot: Shot, dt: number): boolean {
     const col = Math.floor(shot.x / CFG.tile);
     const row = Math.floor(shot.y / CFG.tile);
     const wall = wallAt(state, col, row);
-    if (wall && wall.fort.owner !== shot.owner) {
+    if (wall) {
       wall.slot.hp -= 1;
       emit(state, wall.slot.hp === 0 ? 'wallBreak' : 'wallHit', tileCenter(col, row), shot.owner);
       return false;
@@ -290,12 +295,9 @@ export function buildTarget(state: GameState, v: Vehicle): WallSlot | null {
     for (const slot of fort.slots) {
       if (slot.hp >= CFG.wallHp) continue;
       const at = tileCenter(slot.col, slot.row);
-      // Bygg aldrig en mur ovanpå någon annans vagn.
-      const blocked = slot.hp === 0 && state.vehicles.some(
-        (o) => o.id !== v.id && alive(o)
-          && Math.abs(o.x - at.x) < CFG.tile / 2 + CFG.vehicleRadius
-          && Math.abs(o.y - at.y) < CFG.tile / 2 + CFG.vehicleRadius,
-      );
+      // Bygg aldrig en mur ovanpå en vagn.
+      const blocked = slot.hp === 0
+        && state.vehicles.some((o) => alive(o) && overlapsTile(o, slot.col, slot.row));
       if (blocked) continue;
       const d = distance(v, at);
       if (d >= CFG.buildReach) continue;

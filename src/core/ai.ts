@@ -1,5 +1,5 @@
 import { CFG } from './config';
-import { alive, baseCenter, buildTarget, distance, isFurniture, wallAt } from './game';
+import { alive, baseCenter, buildTarget, distance, isFurniture, overlapsTile, wallAt } from './game';
 import { tileCenter } from './map';
 import { random } from './rng';
 import { NO_INPUT, type GameState, type Input, type Vec, type Vehicle } from './types';
@@ -49,12 +49,11 @@ export function botInput(state: GameState, bot: Bot, dt: number): Input {
   const arrived = distance(me, goal.at) <= goal.reach;
 
   let fire = false;
-  // En fientlig mur i vägen skjuts sönder.
+  // En mur i vägen skjuts sönder, även en egen.
   const col = Math.floor(next.x / CFG.tile);
   const row = Math.floor(next.y / CFG.tile);
   const wall = wallAt(state, col, row);
-  const blocked = wall !== null && wall.fort.owner !== me.id
-    && distance(me, next) < CFG.tile * 1.8;
+  const blocked = wall !== null && distance(me, next) < CFG.tile * 1.8;
 
   const enemy = state.vehicles.find((v) => v.id !== me.id && alive(v) && distance(me, v) < 360);
 
@@ -77,7 +76,7 @@ export function botInput(state: GameState, bot: Bot, dt: number): Input {
       moveY = ((enemy.y - me.y) / d) * 0.2;
     }
     const toEnemy = Math.atan2(enemy.y - me.y, enemy.x - me.x);
-    fire = Math.cos(toEnemy - me.angle) > 0.9;
+    fire = Math.cos(toEnemy - me.angle) > 0.9 && !ownWallBetween(state, me, enemy);
   }
 
   const build = !!goal.build && me.blocks >= CFG.wallCost && buildTarget(state, me) !== null
@@ -99,7 +98,8 @@ function chooseGoal(state: GameState, bot: Bot, me: Vehicle): Goal {
     return battery ? { at: battery, reach: 4 } : { at: home.flag, reach: 30 };
   }
 
-  const gaps = home.owner === me.id ? home.slots.filter((s) => s.hp === 0) : [];
+  const gaps = home.owner === me.id ? home.slots.filter((s) => s.hp === 0 && !overlapsTile(me, s.col, s.row))
+    : [];
   if (gaps.length > 2 && me.blocks >= 4) {
     const spots = gaps.map((s) => ({ ...tileCenter(s.col, s.row), s }));
     const spot = nearest(spots);
@@ -122,9 +122,20 @@ function chooseGoal(state: GameState, bot: Bot, me: Vehicle): Goal {
   return { at: home.flag, reach: 30 };
 }
 
+/** Så att datorn inte skjuter sönder sitt eget fort i onödan. */
+function ownWallBetween(state: GameState, me: Vehicle, to: Vec): boolean {
+  const steps = Math.ceil(distance(me, to) / (CFG.tile / 4));
+  for (let i = 1; i <= steps; i++) {
+    const x = me.x + ((to.x - me.x) * i) / steps;
+    const y = me.y + ((to.y - me.y) * i) / steps;
+    if (wallAt(state, Math.floor(x / CFG.tile), Math.floor(y / CFG.tile))?.fort.owner === me.id) return true;
+  }
+  return false;
+}
+
 /**
- * Kortaste vägen på rutnätet. Fientliga murar kostar extra (de kan skjutas
- * sönder), möbler och läger går inte att passera.
+ * Kortaste vägen på rutnätet. Murar kostar extra (de kan skjutas sönder), helst
+ * inte de egna. Möbler och läger går inte att passera.
  */
 export function findPath(state: GameState, me: Vehicle, to: Vec): Vec[] {
   const { cols, rows, tile } = CFG;
@@ -154,7 +165,7 @@ export function findPath(state: GameState, me: Vehicle, to: Vec): Vec[] {
       const nr = r + dr;
       if (isFurniture(state, nc, nr)) continue;
       const wall = wallAt(state, nc, nr);
-      const step = wall && wall.fort.owner !== me.id ? 1 + wall.slot.hp * 3 : 1;
+      const step = wall ? 1 + wall.slot.hp * (wall.fort.owner === me.id ? 6 : 3) : 1;
       const n = index(nc, nr);
       if (cost[current] + step >= cost[n]) continue;
       cost[n] = cost[current] + step;

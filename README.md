@@ -33,6 +33,9 @@ En bana (Barnrummet), klossar, batterier, murar, neutrala läger, erövring av f
 Inte än: korktorn, fjäderfälla, turbomotor, stor kanon, spökbil, lag och
 3–4 spelare, dammsugarläget och övriga banor.
 
+Murar stoppar alla vagnar och skott, även ägarens. Bygger man in sig får man
+skjuta sig ut.
+
 Alla spelvärden finns i `src/core/config.ts`.
 
 ## Upplägg
