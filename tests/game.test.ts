@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botInput, createBot } from '../src/core/ai';
 import { CFG, HEIGHT, WIDTH } from '../src/core/config';
-import { createGame, isSolidFor, score, step } from '../src/core/game';
+import { createGame, score, step } from '../src/core/game';
 import { tileCenter } from '../src/core/map';
 import { NO_INPUT, type GameState, type Input } from '../src/core/types';
 
@@ -54,11 +54,28 @@ describe('vagnen', () => {
 });
 
 describe('forten', () => {
-  it('släpper igenom ägaren men stoppar motståndaren', () => {
+  it('stoppar även ägarens vagn', () => {
     const s = quiet();
-    const wall = s.forts[0].slots.find((w) => w.hp > 0)!;
-    expect(isSolidFor(s, wall.col, wall.row, 0)).toBe(false);
-    expect(isSolidFor(s, wall.col, wall.row, 1)).toBe(true);
+    place(s, 0, tileCenter(4, 8).x, tileCenter(4, 8).y);
+    run(s, 1, [{ ...NO_INPUT, moveX: 1 }]);
+    expect(s.vehicles[0].x).toBeCloseTo(5 * CFG.tile - CFG.vehicleRadius, 0);
+  });
+
+  it('går att skjuta sönder av ägaren, så att man kan ta sig ut', () => {
+    const s = quiet();
+    const wall = s.forts[0].slots.find((w) => w.col === 5 && w.row === 8)!;
+    place(s, 0, tileCenter(4, 8).x, tileCenter(4, 8).y);
+    run(s, 1.4, [{ ...NO_INPUT, fire: true }]);
+    expect(wall.hp).toBe(0);
+  });
+
+  it('byggs aldrig ovanpå den egna vagnen', () => {
+    const s = quiet();
+    const gap = s.forts[0].slots.find((w) => w.col === 5 && w.row === 7)!;
+    s.vehicles[0].blocks = 8;
+    place(s, 0, tileCenter(5, 7).x, tileCenter(5, 7).y);
+    step(s, [{ ...NO_INPUT, build: true }], DT);
+    expect(gap.hp).toBe(0);
   });
 
   it('en mur kostar 2 klossar och tål tre träffar', () => {
