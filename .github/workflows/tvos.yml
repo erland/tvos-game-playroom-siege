@@ -3,9 +3,9 @@ name: Bygg tvOS-testet
 on:
   push:
     branches: ['claude/**']
-    paths: ['tvos/**', 'src/core/**', '.github/workflows/tvos.yml']
+    paths: ['tvos/**', 'src/core/**', 'assets/**', '.github/workflows/tvos.yml']
   pull_request:
-    paths: ['tvos/**', 'src/core/**', '.github/workflows/tvos.yml']
+    paths: ['tvos/**', 'src/core/**', 'assets/**', '.github/workflows/tvos.yml']
   workflow_dispatch:
 
 permissions:
