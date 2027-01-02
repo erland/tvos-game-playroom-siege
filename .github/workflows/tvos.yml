@@ -41,12 +41,7 @@ jobs:
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/Debug-appletvsimulator/PlayroomSiege.app
           app=info.isaksson.erland.PlayroomSiege
-          # Skärmbilderna läggs som anteckningar (liten JPEG i base64).
-          shot() {
-            xcrun simctl io "$device" screenshot "$1.png"
-            sips -Z 640 -s format jpeg -s formatOptions 45 "$1.png" --out "$1.jpg" > /dev/null
-            echo "::notice title=$1::$(base64 -i "$1.jpg" | tr -d '\n')"
-          }
+          shot() { xcrun simctl io "$device" screenshot "$1.png"; }
           xcrun simctl launch --console-pty "$device" $app > run.log 2>&1 &
           sleep 40
           shot menu
@@ -57,4 +52,23 @@ jobs:
           xcrun simctl terminate "$device" $app || true
           cat run.log match.log
           cat run.log match.log | grep PERF | tail -2 | sed 's/^/::notice::/'
-          grep -q PERF match.log || { echo "::error::Matchen rapporterade ingen mätning"; exit 1; }
+          grep -q PERF match.log || {
+            echo "::error::Matchen rapporterade ingen mätning: $(tail -c 2000 match.log | tr '\n' ' ')"
+            crash=$(ls -t ~/Library/Logs/DiagnosticReports/PlayroomSiege* 2>/dev/null | head -1)
+            [ -n "$crash" ] && echo "::error::$(grep -m30 -E 'symbol|asiBacktraces|message|type' "$crash" | tr -d '\n' | head -c 3800)"
+            exit 1
+          }
+      - name: Skärmbild av menyn
+        if: always()
+        run: |
+          [ -f menu.png ] || exit 0
+          sips -Z 560 -s format jpeg -s formatOptions 30 menu.png --out menu.jpg > /dev/null
+          base64 -i menu.jpg | tr -d '\n' | fold -w 4000 | head -10 |
+            awk '{ printf "::notice title=menu-%02d::%s\n", NR, $0 }'
+      - name: Skärmbild av matchen
+        if: always()
+        run: |
+          [ -f match.png ] || exit 0
+          sips -Z 560 -s format jpeg -s formatOptions 30 match.png --out match.jpg > /dev/null
+          base64 -i match.jpg | tr -d '\n' | fold -w 4000 | head -10 |
+            awk '{ printf "::notice title=match-%02d::%s\n", NR, $0 }'
