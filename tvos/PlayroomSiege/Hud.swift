@@ -3,6 +3,7 @@ import SpriteKit
 /// Ställningen överst: tid, poäng, last och batteri.
 @MainActor
 final class Hud {
+    @MainActor
     private struct Side {
         let name = Hud.label(size: 32)
         let score = Hud.label(size: 32)
