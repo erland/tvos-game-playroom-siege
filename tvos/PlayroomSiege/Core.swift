@@ -23,12 +23,14 @@ struct Snapshot: Decodable {
         let capture: Double
     }
     struct Event: Decodable { let type: String; let x, y: Double; let player: Int }
-    struct Shot: Decodable { let owner: Int; let x, y: Double }
+    struct Obstacle: Decodable { let kind: String; let col, row, w, h: Int }
+    struct Shot: Decodable { let owner: Int; let x, y, vx, vy: Double }
     struct Pickup: Decodable { let kind: String; let x, y: Double }
 
     let vehicles: [Vehicle]
     let forts: [Fort]
     let bases: [Base]
+    let obstacles: [Obstacle]
     let events: [Event]
     let ghosts: [Slot]
     let shots: [Shot]

@@ -10,8 +10,8 @@
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
     "test": "vitest run",
     "build:tvos": "vite build -c vite.core.config.ts",
-    "build:art": "node scripts/art.cjs && node scripts/sounds.mjs",
-    "build:art3d": "node scripts/art3d.cjs"
+    "build:art": "node scripts/art3d.cjs",
+    "build:sounds": "node scripts/sounds.mjs"
   },
   "devDependencies": {
     "three": "^0.188.0",

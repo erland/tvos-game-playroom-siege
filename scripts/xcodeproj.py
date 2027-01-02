@@ -6,12 +6,14 @@ def ident(n): return f"5E1E6E{n:018d}"
 swift = sorted(os.path.basename(p) for p in glob.glob('tvos/PlayroomSiege/*.swift'))
 # (namn, filtyp, byggfas). Art och Sounds kopieras som mappar.
 files = [(n, 'sourcecode.swift', 'src') for n in swift] + [
-    ('core.js', 'sourcecode.javascript', 'res'), ('Art', 'folder', 'res'), ('Sounds', 'folder', 'res')]
+    ('core.js', 'sourcecode.javascript', 'res'), ('Sounds', 'folder', 'res'),
+    # Samma bilder som webben använder.
+    ('../../assets/art3d', 'folder', 'res')]
 
 objs, children, phases = [], [], {'src': [], 'res': []}
 for i, (name, kind, phase) in enumerate(files):
     ref, build = ident(100 + i), ident(200 + i)
-    objs.append(f'{ref} = {{isa = PBXFileReference; lastKnownFileType = {kind}; path = {name}; sourceTree = "<group>"; }};')
+    objs.append(f'{ref} = {{isa = PBXFileReference; lastKnownFileType = {kind}; name = {os.path.basename(name)}; path = {name}; sourceTree = "<group>"; }};')
     objs.append(f'{build} = {{isa = PBXBuildFile; fileRef = {ref}; }};')
     children.append(ref)
     phases[phase].append(build)

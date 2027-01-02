@@ -34,7 +34,8 @@ Bygge och test på riktig hårdvara kräver en Mac med Xcode.
 3. Välj din parade Apple TV och tryck ⌘R.
 
 Efter ändringar i `src/core/` körs `npm run build:tvos`. Efter ändringar i
-`src/web/art.ts` eller `sounds.ts` körs `npm run build:art`. Nya Swift-filer läggs
+`scripts/art3d/scene.js` körs `npm run build:art`, och efter ändringar i
+`src/web/sounds.ts` körs `npm run build:sounds`. Nya Swift-filer läggs
 in i projektet med `python3 scripts/xcodeproj.py`.
 
 Kvar före App Store: appikon i lager, Top Shelf-bild och granskning av stödet för
