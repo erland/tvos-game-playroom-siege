@@ -28,10 +28,9 @@ Bygge och test på riktig hårdvara kräver en Mac med Xcode.
 
 ## Köra på Apple TV (`tvos/`)
 
-1. Skapa `tvos/Local.xcconfig` med raden `DEVELOPMENT_TEAM = <ditt Team-ID>`.
-   Filen ignoreras av git. Välj inte Team i Xcodes gränssnitt, för då skrivs det
-   i projektfilen och krockar vid nästa `git pull`.
-2. Öppna `tvos/PlayroomSiege.xcodeproj` i Xcode 16 eller senare.
+1. Öppna `tvos/PlayroomSiege.xcodeproj` i Xcode 16 eller senare.
+2. Team är redan valt i projektet. Bygger någon annan får de välja sitt eget
+   under *Signing & Capabilities*.
 3. Välj din parade Apple TV och tryck ⌘R.
 
 Efter ändringar i `src/core/` körs `npm run build:tvos`. Efter ändringar i
