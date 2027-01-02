@@ -26,7 +26,7 @@ export interface Bot {
 }
 
 export function createBot(player: number, difficulty: Difficulty, seed = 7): Bot {
-  return { player, difficulty, seed, clock: 0, elapsed: 0, goal: null, path: [], fire: false };
+  return { player, difficulty, seed, clock: player * 0.15, elapsed: 0, goal: null, path: [], fire: false };
 }
 
 export function botInput(state: GameState, bot: Bot, dt: number): Input {

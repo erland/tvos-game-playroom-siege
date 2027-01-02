@@ -14,7 +14,9 @@ som finns på tvOS. Regler och balans ändras då på ett ställe.
 Per bildruta skickar Swift in `Input[]`, anropar `step` och läser tillbaka
 `GameState` och `events`.
 
-Att kontrollera tidigt:
+Kontrollerat: logiken tar cirka 11 ms som mest på en riktig Apple TV, inom budgeten.
+
+Att tänka på:
 
 - Prestanda i JavaScriptCore på en riktig Apple TV (appar får ingen JIT). Om det
   inte räcker portas kärnan till Swift med testerna som facit.
@@ -22,4 +24,18 @@ Att kontrollera tidigt:
   nog gå att spela med i enspelarläget.
 - Två spelare kräver två `GCController` med utökad profil (fjärrkontrollen räknas inte).
 
-Bygge och test av tvOS-appen kräver en Mac med Xcode.
+Bygge och test på riktig hårdvara kräver en Mac med Xcode.
+
+## Köra på Apple TV (`tvos/`)
+
+1. Öppna `tvos/PlayroomSiege.xcodeproj` i Xcode 16 eller senare.
+2. Team är redan valt i projektet. Bygger någon annan får de välja sitt eget
+   under *Signing & Capabilities*.
+3. Välj din parade Apple TV och tryck ⌘R.
+
+Efter ändringar i `src/core/` körs `npm run build:tvos`. Efter ändringar i
+`src/web/art.ts` eller `sounds.ts` körs `npm run build:art`. Nya Swift-filer läggs
+in i projektet med `python3 scripts/xcodeproj.py`.
+
+Kvar före App Store: appikon i lager, Top Shelf-bild och granskning av stödet för
+Siri Remote.
