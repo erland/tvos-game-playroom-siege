@@ -3,8 +3,9 @@ import JavaScriptCore
 
 struct Snapshot: Decodable {
     struct Vehicle: Decodable {
-        let x, y, angle, battery, respawnIn: Double
+        let x, y, angle, battery, respawnIn, invulnerable: Double
         let blocks, hits: Int
+        let moving: Bool
     }
     struct Slot: Decodable { let col, row, hp: Int }
     struct Point: Decodable { let x, y: Double }
@@ -13,20 +14,23 @@ struct Snapshot: Decodable {
         let flag: Point
         let slots: [Slot]
         let capture: Double
+        let captureBy: Int?
     }
     struct Base: Decodable {
+        let kind: String
         let col, row: Int
-        let owner: Int?
+        let owner, captureBy: Int?
         let capture: Double
     }
-    struct Obstacle: Decodable { let col, row, w, h: Int }
+    struct Event: Decodable { let type: String; let x, y: Double; let player: Int }
     struct Shot: Decodable { let owner: Int; let x, y: Double }
     struct Pickup: Decodable { let kind: String; let x, y: Double }
 
     let vehicles: [Vehicle]
     let forts: [Fort]
     let bases: [Base]
-    let obstacles: [Obstacle]
+    let events: [Event]
+    let ghosts: [Slot]
     let shots: [Shot]
     let pickups: [Pickup]
     let timeLeft: Double
@@ -53,8 +57,8 @@ final class Core {
         siege = context.objectForKeyedSubscript("Siege")
     }
 
-    func newGame(seed: Int, humans: Int) {
-        siege.invokeMethod("newGame", withArguments: [seed, humans])
+    func newGame(seed: Int, humans: Int, difficulty: String) {
+        siege.invokeMethod("newGame", withArguments: [seed, humans, difficulty])
     }
 
     func tick(controls: [Double], dt: Double) {

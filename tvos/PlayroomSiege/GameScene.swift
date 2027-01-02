@@ -1,93 +1,146 @@
-import GameController
 import SpriteKit
 
-/// Enkel ritning med rektanglar: det här testet handlar om prestanda, inte utseende.
+extension SKColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+                  blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
+    }
+}
+
+private struct Particle {
+    let node: SKSpriteNode
+    var vx, vy, life: Double
+    let spin, gravity: Double
+}
+
+/// Ritar spelläget. Alla koordinater in är spelets (origo uppe till vänster).
 final class GameScene: SKScene {
+    weak var model: GameModel?
+    var showPerformance = false {
+        didSet { perf.isHidden = !showPerformance }
+    }
+
     private static let tile = 60.0
     private static let step = 1.0 / 60.0
-    private static let colors: [SKColor] = [
-        SKColor(red: 0.91, green: 0.36, blue: 0.29, alpha: 1),
-        SKColor(red: 0.25, green: 0.56, blue: 0.88, alpha: 1),
-    ]
+    private static let colors = [SKColor(hex: 0xe85d4a), SKColor(hex: 0x3f8fe0)]
+    private static let confetti = [0xffd166, 0x06d6a0, 0xef476f, 0x4cc9f0].map { SKColor(hex: UInt32($0)) }
 
     private let core = Core()
+    private let sound = Sound()
+    private var textures: [String: SKTexture] = [:]
     private var pool: [SKSpriteNode] = []
     private var used = 0
-    private let hud = SKLabelNode(fontNamed: "AvenirNext-Bold")
-    private let perf = SKLabelNode(fontNamed: "Menlo")
+    private var particles: [Particle] = []
+    private let rings = SKNode()
+    private let clock = GameScene.label(size: 40)
+    private let names = [GameScene.label(size: 30), GameScene.label(size: 30)]
+    private let loads = [GameScene.label(size: 24), GameScene.label(size: 24)]
+    private let perf = GameScene.label(size: 28)
 
-    private var controllers: [GCController] = []
+    /// 0 = datorn mot sig själv bakom menyn.
+    private var players = 0
     private var lastTime: TimeInterval?
     private var accumulator = 0.0
-    private var overFor = 0.0
+    private var time = 0.0
+    private var menuWasPressed = false
     private var samples: [Double] = []
 
     override init() {
         super.init(size: CGSize(width: 1920, height: 1080))
         scaleMode = .aspectFit
-        backgroundColor = SKColor(red: 0.79, green: 0.61, blue: 0.43, alpha: 1)
-        for (label, y, size) in [(hud, 1030.0, 40.0), (perf, 30.0, 28.0)] {
-            label.position = CGPoint(x: 960, y: y)
-            label.fontSize = size
-            label.zPosition = 10_000
-            addChild(label)
+        backgroundColor = SKColor(hex: 0x1c1830)
+
+        let floor = SKSpriteNode(texture: texture("background"), size: size)
+        floor.position = CGPoint(x: 960, y: 540)
+        floor.zPosition = -10
+        addChild(floor)
+
+        rings.zPosition = 5_000
+        addChild(rings)
+
+        place(clock, 960, 38)
+        for i in 0..<2 {
+            let left = i == 0 ? 36.0 : 1540.0
+            names[i].horizontalAlignmentMode = .left
+            names[i].fontColor = Self.colors[i]
+            place(names[i], left, 36)
+            loads[i].horizontalAlignmentMode = .left
+            place(loads[i], left, 80)
         }
-        restart()
+        place(perf, 960, 1050)
+        perf.isHidden = true
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Utan handkontroll spelar datorn mot sig själv, med en spelar du mot datorn.
-    private func restart() {
-        controllers = Array(GCController.controllers().filter { $0.extendedGamepad != nil }.prefix(2))
-        core.newGame(seed: Int.random(in: 1...1_000_000), humans: controllers.count)
-        overFor = 0
+    // MARK: - Match
+
+    func startDemo() { start(players: 0, difficulty: "normal") }
+
+    func start(players: Int, difficulty: String) {
+        self.players = players
+        core.newGame(seed: Int.random(in: 1...1_000_000), humans: players, difficulty: difficulty)
+        particles.forEach { $0.node.removeFromParent() }
+        particles = []
+        resume()
     }
 
-    private func controls() -> [Double] {
-        controllers.flatMap { controller -> [Double] in
-            guard let pad = controller.extendedGamepad else { return [0, 0, 0, 0] }
-            var x = Double(pad.leftThumbstick.xAxis.value)
-            // Spelets y-axel pekar nedåt.
-            var y = -Double(pad.leftThumbstick.yAxis.value)
-            if hypot(x, y) < 0.22 { x = 0; y = 0 }
-            if pad.dpad.left.isPressed { x = -1 }
-            if pad.dpad.right.isPressed { x = 1 }
-            if pad.dpad.up.isPressed { y = -1 }
-            if pad.dpad.down.isPressed { y = 1 }
-            let fire = pad.buttonA.isPressed || pad.rightTrigger.isPressed
-            let build = pad.buttonB.isPressed || pad.buttonX.isPressed
-            return [x, y, fire ? 1 : 0, build ? 1 : 0]
-        }
+    func resume() {
+        accumulator = 0
+        // Knappen som stängde menyn ska inte direkt pausa igen.
+        menuWasPressed = true
     }
 
     override func update(_ currentTime: TimeInterval) {
-        let dt = min(0.1, currentTime - (lastTime ?? currentTime))
+        var dt = min(0.1, currentTime - (lastTime ?? currentTime))
         lastTime = currentTime
+        if model?.screen == .paused { return }
+        // Små variationer i bildtakten ska inte ge noll eller två steg i en bildruta.
+        if abs(dt - Self.step) < 0.002 { dt = Self.step }
+        time += dt
 
-        let connected = GCController.controllers().filter { $0.extendedGamepad != nil }.prefix(2)
-        if Array(connected) != controllers { restart() }
+        // Pausa när menyknappen släpps, så att trycket inte går vidare till menyn.
+        let pressed = Pads.menuPressed()
+        let released = menuWasPressed && !pressed
+        menuWasPressed = pressed
 
-        let start = DispatchTime.now().uptimeNanoseconds
+        let playing = model?.screen == .playing
+        let began = DispatchTime.now().uptimeNanoseconds
         accumulator += dt
-        let input = controls()
-        while accumulator >= Self.step {
+        let input = playing && players > 0 ? Pads.controls(players: players) : []
+        while accumulator >= Self.step - 1e-6 {
             core.tick(controls: input, dt: Self.step)
             accumulator -= Self.step
         }
         let state = core.snapshot()
-        record(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+        record(Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000)
 
+        for event in state.events {
+            burst(event)
+            if playing { sound.play(event.type) }
+        }
         draw(state)
+        animateParticles(dt)
 
         if state.over {
-            overFor += dt
-            if overFor > 4 { restart() }
+            if model?.screen == .menu {
+                startDemo()
+            } else if playing {
+                model?.finish(title(state.winner))
+            }
+        } else if released && playing {
+            model?.pause()
         }
     }
 
-    /// Tid per bildruta för logik och överföring till Swift. Budgeten vid 60 bilder/s är 16,7 ms.
+    private func title(_ winner: Int?) -> String {
+        guard let winner else { return "Oavgjort!" }
+        if players == 2 { return winner == 0 ? "Röd vann!" : "Blå vann!" }
+        return winner == 0 ? "Du vann!" : "Datorn vann!"
+    }
+
+    /// Tid per bildruta för logik och överföring till Swift. Budgeten är 16,7 ms.
     private func record(_ milliseconds: Double) {
         samples.append(milliseconds)
         guard samples.count >= 300 else { return }
@@ -101,63 +154,211 @@ final class GameScene: SKScene {
         samples.removeAll(keepingCapacity: true)
     }
 
-    /// x och y är mittpunkten i spelets koordinater (y nedåt).
-    private func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double,
-                      _ color: SKColor, angle: Double = 0) {
+    // MARK: - Ritning
+
+    private static func label(size: CGFloat) -> SKLabelNode {
+        let node = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        node.fontSize = size
+        node.verticalAlignmentMode = .center
+        node.zPosition = 10_000
+        return node
+    }
+
+    private func place(_ node: SKNode, _ x: Double, _ y: Double) {
+        node.position = CGPoint(x: x, y: 1080 - y)
+        addChild(node)
+    }
+
+    private func texture(_ name: String) -> SKTexture {
+        if let texture = textures[name] { return texture }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Art"),
+              let image = UIImage(contentsOfFile: url.path) else {
+            fatalError("Bilden \(name) saknas")
+        }
+        let texture = SKTexture(image: image)
+        textures[name] = texture
+        return texture
+    }
+
+    /// Nästa lediga nod. Noderna återanvänds och ritas i den ordning de hämtas.
+    private func next() -> SKSpriteNode {
         if used == pool.count {
             let node = SKSpriteNode()
             pool.append(node)
             addChild(node)
         }
         let node = pool[used]
-        node.position = CGPoint(x: x, y: 1080 - y)
-        node.size = CGSize(width: w, height: h)
-        node.color = color
-        node.zRotation = -angle
         node.zPosition = CGFloat(used)
         node.isHidden = false
+        node.alpha = 1
+        node.zRotation = 0
         used += 1
+        return node
     }
 
-    private func tiles(_ col: Int, _ row: Int, _ w: Int, _ h: Int, _ color: SKColor) {
-        let t = Self.tile
-        rect((Double(col) + Double(w) / 2) * t, (Double(row) + Double(h) / 2) * t,
-             Double(w) * t - 4, Double(h) * t - 4, color)
+    private func sprite(_ name: String, _ x: Double, _ y: Double, angle: Double = 0,
+                        scale: Double = 1, stretch: Double = 1, alpha: Double = 1) {
+        let node = next()
+        let image = texture(name)
+        node.texture = image
+        // Bilderna är sparade i dubbel upplösning.
+        node.size = CGSize(width: image.size().width / 2 * scale, height: image.size().height / 2 * scale * stretch)
+        node.position = CGPoint(x: x, y: 1080 - y)
+        node.zRotation = -angle
+        node.alpha = alpha
+    }
+
+    private func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ color: SKColor) {
+        let node = next()
+        node.texture = nil
+        node.color = color
+        node.size = CGSize(width: w, height: h)
+        node.position = CGPoint(x: x, y: 1080 - y)
+    }
+
+    private func ring(_ x: Double, _ y: Double, radius: Double, part: Double, color: SKColor,
+                      width: CGFloat, dashed: Bool = false, fill: SKColor = .clear) {
+        let arc = CGMutablePath()
+        arc.addArc(center: .zero, radius: radius, startAngle: .pi / 2,
+                   endAngle: .pi / 2 - .pi * 2 * part, clockwise: true)
+        let path: CGPath = dashed ? arc.copy(dashingWithPhase: 0, lengths: [14, 12]) : arc
+        let node = SKShapeNode(path: path)
+        node.position = CGPoint(x: x, y: 1080 - y)
+        node.strokeColor = color
+        node.fillColor = fill
+        node.lineWidth = width
+        rings.addChild(node)
     }
 
     private func draw(_ state: Snapshot) {
         used = 0
-        for o in state.obstacles { tiles(o.col, o.row, o.w, o.h, .brown) }
-        for b in state.bases {
-            tiles(b.col, b.row, 2, 2, b.owner.map { Self.colors[$0] } ?? .lightGray)
+        rings.removeAllChildren()
+        let t = Self.tile
+
+        for base in state.bases {
+            let x = Double(base.col + 1) * t
+            let y = Double(base.row + 1) * t
+            ring(x, y, radius: 115, part: 1,
+                 color: base.owner.map { Self.colors[$0] } ?? SKColor(white: 1, alpha: 0.3),
+                 width: 4, dashed: true)
+            sprite("base_\(base.kind)", x, y)
+            if let owner = base.owner { sprite("flag_\(owner)", x, y - 48, scale: 0.6) }
+            if let by = base.captureBy {
+                ring(x, y, radius: 70, part: base.capture, color: Self.colors[by], width: 10)
+            }
         }
         for fort in state.forts {
-            let color = Self.colors[fort.owner]
+            rect(fort.flag.x, fort.flag.y, 72, 72, Self.colors[fort.owner].withAlphaComponent(0.25))
             for s in fort.slots {
-                // Tomma platser syns svagt, skadade murar blir blekare.
-                let alpha = s.hp == 0 ? 0.15 : 0.4 + 0.2 * Double(s.hp)
-                tiles(s.col, s.row, 1, 1, color.withAlphaComponent(alpha))
+                sprite(s.hp == 0 ? "slot_\(fort.owner)" : "wall_\(fort.owner)_\(s.hp)",
+                       (Double(s.col) + 0.5) * t, (Double(s.row) + 0.5) * t)
             }
-            rect(fort.flag.x, fort.flag.y, 30, 30, color)
-            if fort.capture > 0 { rect(fort.flag.x, fort.flag.y - 45, 90 * fort.capture, 12, .white) }
+            sprite("flag_\(fort.owner)", fort.flag.x, fort.flag.y)
+            if let by = fort.captureBy {
+                ring(fort.flag.x, fort.flag.y, radius: 48, part: fort.capture, color: Self.colors[by], width: 12)
+            }
+        }
+        // Visa var byggknappen skulle sätta en mur.
+        for ghost in state.ghosts {
+            let x = (Double(ghost.col) + 0.5) * t
+            let y = (Double(ghost.row) + 0.5) * t
+            for (dx, dy, w, h) in [(0.0, -27.0, 59.0, 5.0), (0, 27, 59, 5), (-27, 0, 5, 59), (27, 0, 5, 59)] {
+                rect(x + dx, y + dy, w, h, .white)
+            }
         }
         for p in state.pickups {
-            rect(p.x, p.y, 22, 22, p.kind == "block" ? .yellow : .green)
+            if p.kind == "block" {
+                sprite("block_\(abs(Int((p.x + p.y).rounded())) % 4)", p.x, p.y)
+            } else {
+                sprite("battery", p.x, p.y + sin(time * 4) * 3)
+            }
         }
         for (i, v) in state.vehicles.enumerated() where v.respawnIn <= 0 {
-            rect(v.x, v.y, 46, 40, Self.colors[i], angle: v.angle)
-            rect(v.x + cos(v.angle) * 26, v.y + sin(v.angle) * 26, 24, 10, .darkGray, angle: v.angle)
+            let alpha = v.invulnerable > 0 ? 0.5 + 0.4 * sin(time * 20) : 1
+            rect(v.x + 3, v.y + 6, 44, 44, SKColor(white: 0, alpha: 0.2))
+            sprite("cart_\(i)", v.x, v.y, angle: v.angle, alpha: alpha)
+            // Uppdragningsnyckeln snurrar när vagnen rullar.
+            sprite("key", v.x - cos(v.angle) * 31, v.y - sin(v.angle) * 31, angle: v.angle,
+                   stretch: v.moving ? abs(cos(time * 12)) : 1, alpha: alpha)
+            for b in 0..<v.blocks { rect(v.x - 27.5 + Double(b) * 8, v.y - 36, 7, 7, SKColor(hex: 0xffd166)) }
+            for h in 0..<max(0, 3 - v.hits) { rect(v.x - 12 + Double(h) * 12, v.y + 34, 8, 8, .white) }
+            if v.battery < 35 {
+                bar(v.x - 22, v.y + 45, 44, 7, v.battery / 100, SKColor(hex: v.battery < 15 ? 0xef476f : 0xffd166))
+            }
         }
-        for s in state.shots { rect(s.x, s.y, 16, 16, .white) }
-        for i in used..<pool.count { pool[i].isHidden = true }
+        for s in state.shots { sprite("shot_\(s.owner)", s.x, s.y) }
 
-        let time = Int(state.timeLeft.rounded(.up))
-        let blocks = state.vehicles.map(\.blocks)
-        var text = String(format: "Röd %d p (%d klossar)   %d:%02d   Blå %d p (%d klossar)",
-                          state.score[0], blocks[0], time / 60, time % 60, state.score[1], blocks[1])
-        if state.over {
-            text = state.winner.map { $0 == 0 ? "Röd vann!" : "Blå vann!" } ?? "Oavgjort!"
+        hud(state)
+        for i in used..<pool.count { pool[i].isHidden = true }
+    }
+
+    private func bar(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ part: Double, _ color: SKColor) {
+        rect(x + w / 2, y, w, h, SKColor(white: 1, alpha: 0.25))
+        if part > 0 { rect(x + w * part / 2, y, w * part, h, color) }
+    }
+
+    private func hud(_ state: Snapshot) {
+        let seconds = Int(state.timeLeft.rounded(.up))
+        let dark = SKColor(white: 0, alpha: 0.5)
+        rect(960, 36, 160, 56, dark)
+        clock.text = String(format: "%d:%02d", seconds / 60, seconds % 60)
+        clock.fontColor = seconds <= 30 ? SKColor(hex: 0xffd166) : .white
+        let labels = players == 1 ? ["Röd", "Datorn"] : ["Röd", "Blå"]
+        for (i, v) in state.vehicles.enumerated() {
+            let left = i == 0 ? 16.0 : 1520.0
+            rect(left + 192, 58, 384, 100, dark)
+            names[i].text = "\(labels[i])  \(state.score[i]) p"
+            loads[i].text = "Klossar \(v.blocks)/8"
+            bar(left + 210, 80, 160, 22, v.battery / 100, SKColor(hex: v.battery < 20 ? 0xef476f : 0x3bb273))
         }
-        hud.text = text
+    }
+
+    // MARK: - Effekter
+
+    private func burst(_ event: Snapshot.Event) {
+        let bricks = [0xf4a259, 0xffd166, 0xe85d4a, 0x06a77d].map { SKColor(hex: UInt32($0)) }
+        let feathers = [SKColor.white, SKColor(hex: 0xeee3ff)]
+        switch event.type {
+        case "wallBreak": spawn(event, 16, bricks)
+        case "wallHit": spawn(event, 4, Array(bricks.prefix(2)))
+        case "hit": spawn(event, 6, Self.confetti)
+        case "broken":
+            spawn(event, 30, Self.confetti)
+            spawn(event, 10, feathers, feather: true)
+        case "capture", "end": spawn(event, 60, Self.confetti)
+        case "build": spawn(event, 8, [Self.colors[event.player], .white])
+        default: break
+        }
+    }
+
+    private func spawn(_ event: Snapshot.Event, _ count: Int, _ colors: [SKColor], feather: Bool = false) {
+        for i in 0..<count {
+            let angle = Double.random(in: 0..<(.pi * 2))
+            let speed = Double.random(in: 60...300)
+            let side = Double.random(in: 6...14)
+            let node = SKSpriteNode(color: colors[i % colors.count],
+                                    size: CGSize(width: feather ? side * 2 : side, height: feather ? side / 3 : side))
+            node.position = CGPoint(x: event.x, y: 1080 - event.y)
+            node.zPosition = 8_000
+            addChild(node)
+            particles.append(Particle(node: node, vx: cos(angle) * speed, vy: sin(angle) * speed - 80,
+                                      life: Double.random(in: 0.6...1.2), spin: Double.random(in: -8...8),
+                                      gravity: feather ? 60 : 420))
+        }
+    }
+
+    private func animateParticles(_ dt: Double) {
+        for i in particles.indices {
+            particles[i].life -= dt
+            particles[i].vy += particles[i].gravity * dt
+            particles[i].vx *= 1 - dt
+            let p = particles[i]
+            p.node.position.x += p.vx * dt
+            p.node.position.y -= p.vy * dt
+            p.node.zRotation += p.spin * dt
+            p.node.alpha = max(0, min(1, p.life * 2))
+            if p.life <= 0 { p.node.removeFromParent() }
+        }
+        particles.removeAll { $0.life <= 0 }
     }
 }

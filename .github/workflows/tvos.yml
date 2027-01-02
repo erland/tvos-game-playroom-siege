@@ -40,9 +40,21 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/Debug-appletvsimulator/PlayroomSiege.app
-          xcrun simctl launch --console-pty "$device" info.isaksson.erland.PlayroomSiege > run.log 2>&1 &
-          sleep 60
-          xcrun simctl terminate "$device" info.isaksson.erland.PlayroomSiege || true
-          cat run.log
-          grep PERF run.log | tail -3 | sed 's/^/::notice::/'
-          grep -q PERF run.log || { echo "::error::Appen rapporterade ingen mätning"; exit 1; }
+          app=info.isaksson.erland.PlayroomSiege
+          # Skärmbilderna läggs som anteckningar (liten JPEG i base64).
+          shot() {
+            xcrun simctl io "$device" screenshot "$1.png"
+            sips -Z 640 -s format jpeg -s formatOptions 45 "$1.png" --out "$1.jpg" > /dev/null
+            echo "::notice title=$1::$(base64 -i "$1.jpg" | tr -d '\n')"
+          }
+          xcrun simctl launch --console-pty "$device" $app > run.log 2>&1 &
+          sleep 40
+          shot menu
+          xcrun simctl terminate "$device" $app || true
+          xcrun simctl launch --console-pty "$device" $app -autostart YES > match.log 2>&1 &
+          sleep 45
+          shot match
+          xcrun simctl terminate "$device" $app || true
+          cat run.log match.log
+          cat run.log match.log | grep PERF | tail -2 | sed 's/^/::notice::/'
+          grep -q PERF match.log || { echo "::error::Matchen rapporterade ingen mätning"; exit 1; }

@@ -611,7 +611,7 @@
 			player,
 			difficulty,
 			seed,
-			clock: 0,
+			clock: player * .15,
 			elapsed: 0,
 			goal: null,
 			path: [],
@@ -785,10 +785,14 @@
 	*/
 	var state = createGame();
 	var bots = [];
+	var humans = 0;
+	var events = [];
 	/** humans: antal spelare med handkontroll. Datorn tar resten. */
-	function newGame(seed, humans) {
+	function newGame(seed, players, difficulty = "normal") {
 		state = createGame(seed);
-		bots = [0, 1].slice(humans).map((p) => createBot(p, "normal", seed + p));
+		humans = players;
+		bots = [0, 1].slice(humans).map((p) => createBot(p, difficulty, seed + p));
+		events = [];
 	}
 	/** controls: [x, y, skjut, bygg] för varje mänsklig spelare i tur och ordning. */
 	function tick(controls, dt) {
@@ -804,12 +808,18 @@
 		}
 		for (const bot of bots) inputs[bot.player] = botInput(state, bot, dt);
 		step(state, inputs, dt);
+		events.push(...state.events);
 	}
 	function snapshot() {
-		return JSON.stringify({
+		const ghosts = state.vehicles.slice(0, humans).filter((v) => alive(v) && v.blocks >= CFG.wallCost).map((v) => buildTarget(state, v)).filter((slot) => slot !== null);
+		const json = JSON.stringify({
 			...state,
+			events,
+			ghosts,
 			score: [score(state, 0), score(state, 1)]
 		});
+		events = [];
+		return json;
 	}
 	globalThis.Siege = {
 		newGame,

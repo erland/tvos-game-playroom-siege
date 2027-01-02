@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
     "test": "vitest run",
-    "build:tvos": "vite build -c vite.core.config.ts"
+    "build:tvos": "vite build -c vite.core.config.ts",
+    "build:art": "node scripts/art.cjs && node scripts/sounds.mjs"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

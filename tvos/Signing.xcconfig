@@ -1,0 +1,3 @@
+// Lägg ditt Team i filen Local.xcconfig bredvid den här (ignoreras av git):
+// DEVELOPMENT_TEAM = XXXXXXXXXX
+#include? "Local.xcconfig"

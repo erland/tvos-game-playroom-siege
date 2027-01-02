@@ -14,7 +14,9 @@ som finns på tvOS. Regler och balans ändras då på ett ställe.
 Per bildruta skickar Swift in `Input[]`, anropar `step` och läser tillbaka
 `GameState` och `events`.
 
-Att kontrollera tidigt:
+Kontrollerat: logiken tar cirka 11 ms som mest på en riktig Apple TV, inom budgeten.
+
+Att tänka på:
 
 - Prestanda i JavaScriptCore på en riktig Apple TV (appar får ingen JIT). Om det
   inte räcker portas kärnan till Swift med testerna som facit.
@@ -24,19 +26,17 @@ Att kontrollera tidigt:
 
 Bygge och test på riktig hårdvara kräver en Mac med Xcode.
 
-## Prestandatestet (`tvos/`)
+## Köra på Apple TV (`tvos/`)
 
-Ett minimalt projekt som kör spellogiken i JavaScriptCore och ritar med rektanglar.
+1. Skapa `tvos/Local.xcconfig` med raden `DEVELOPMENT_TEAM = <ditt Team-ID>`.
+   Filen ignoreras av git. Välj inte Team i Xcodes gränssnitt, för då skrivs det
+   i projektfilen och krockar vid nästa `git pull`.
+2. Öppna `tvos/PlayroomSiege.xcodeproj` i Xcode 16 eller senare.
+3. Välj din parade Apple TV och tryck ⌘R.
 
-1. Öppna `tvos/PlayroomSiege.xcodeproj` i Xcode (16 eller senare).
-2. Välj målet *PlayroomSiege* → *Signing & Capabilities* och välj ditt Team.
-3. Para Apple TV:n (*Window → Devices and Simulators*; på TV:n *Inställningar →
-   Fjärrkontroller och enheter → Fjärrapp och enheter*).
-4. Välj din Apple TV överst i Xcode. För rättvisande siffror: *Product → Scheme →
-   Edit Scheme → Run → Build Configuration: Release*. Tryck sedan ⌘R.
+Efter ändringar i `src/core/` körs `npm run build:tvos`. Efter ändringar i
+`src/web/art.ts` eller `sounds.ts` körs `npm run build:art`. Nya Swift-filer läggs
+in i projektet med `python3 scripts/xcodeproj.py`.
 
-Utan handkontroll spelar datorn mot sig själv. En kontroll ger en spelare mot
-datorn, två ger två spelare. Siffrorna längst ned uppdateras var femte sekund.
-Siri Remote styr inte spelet i det här testet.
-
-Efter ändringar i `src/core/` körs `npm run build:tvos`.
+Kvar före App Store: appikon i lager, Top Shelf-bild och granskning av stödet för
+Siri Remote.
